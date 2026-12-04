@@ -520,12 +520,11 @@ export class GallerySelectionActions {
     try {
       // Taken before the dialog: the reload after a cull may drop these rows.
       const culled = explicit ? this.store.photos().filter(p => paths.includes(p.path)) : [];
-      const { CullDialogComponent } = await import('./cull-dialog.component');
+      const { CullDialogComponent, CULL_DIALOG_SIZE } = await import('./cull-dialog.component');
       if (!current()) return;
       const ref = this.dialog.open(CullDialogComponent, {
         closeOnNavigation: false,
-        width: '48rem',
-        maxWidth: '95vw',
+        ...CULL_DIALOG_SIZE,
         data: {
           paths,
           // Same trade as the export: the filter travels instead of the paths,
@@ -537,14 +536,18 @@ export class GallerySelectionActions {
           allowTrash: this.store.config()?.cull?.allow_trash ?? false,
         },
       });
+      // Read before closing: the dialog's instance is released when it closes.
+      const dialog = ref.componentInstance;
       const applied = await firstValueFrom(ref.afterClosed());
-      if (applied && current()) {
+      // An undone reject or a photo marked gone changes the view even when the
+      // dialog is cancelled; only an applied cull removes photos from the selection.
+      if ((applied || dialog.decisionsChanged()) && current()) {
         // Reload first: clearing the selection hands focus back to the marked
         // card, and the rows the cull has just moved away are still standing in
         // the list until this returns.
         if (!explicit) {
           await this.store.reloadPhotos();
-          if (current()) this.host.clearSelection();
+          if (current() && applied) this.host.clearSelection();
           return;
         }
         // loadPhotos() drops a whole-view selection (a view selection names the
@@ -553,7 +556,7 @@ export class GallerySelectionActions {
         const wasViewScoped = this.viewScoped();
         const kept = wasViewScoped ? new Set(this.excludedPaths()) : new Set(this.selectedPaths());
         await this.store.reloadPhotos();
-        if (current()) this.restoreSelectionWithout(wasViewScoped, kept, culled);
+        if (current()) this.restoreSelectionWithout(wasViewScoped, kept, applied ? culled : []);
       }
     } finally { dispose(); }
   }

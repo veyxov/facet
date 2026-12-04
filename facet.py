@@ -1941,6 +1941,13 @@ def _run_scan_pipeline(args, resumed_run, lifecycle):
         deduplicated.setdefault(resolved, f)
     all_files = list(deduplicated.values())
 
+    # A trashed or moved file found on disk again is an ordinary photo again.
+    if not args.dry_run:
+        from db.file_state import clear as clear_file_state
+        with get_connection(args.db, row_factory=False) as conn:
+            if clear_file_state(conn, (_resolved(f) for f in all_files)):
+                conn.commit()
+
     # --retry-failed: the worklist comes from scan_failures, not the dir walk
     if args.retry_failed:
         from processing.scan_state import get_failed_paths
@@ -2008,7 +2015,7 @@ def _run_scan_pipeline(args, resumed_run, lifecycle):
                 "never removed. It is left in place deliberately, since it may carry "
                 "ratings, tags or faces you set by hand. To clean it up, delete the "
                 "superseded RAW file(s) yourself, then run "
-                "'python database.py --cleanup-missing-photos' to remove their now-"
+                "'python database.py --cleanup-missing-photos --purge' to remove their now-"
                 "missing rows (cascades to faces, album memberships and the vector index).",
                 raw_paired_already_rowed,
             )
@@ -3186,7 +3193,7 @@ def main():
         logger.info("Updated EXIF metadata for %d/%d photos.", updated, len(paths))
         if unreadable:
             logger.info("%d photos could not be read (missing or unreadable file) and stay NULL; "
-                        "run database.py --cleanup-missing-photos to drop rows whose file is gone.", unreadable)
+                        "run database.py --cleanup-missing-photos to hide photos whose file is gone.", unreadable)
         exit()
 
     # Backfill focal_length_35mm from EXIF (lightweight - no GPU needed)
