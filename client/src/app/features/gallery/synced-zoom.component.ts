@@ -231,6 +231,10 @@ export class SyncedZoomComponent {
   });
 
   constructor() {
+    effect(() => {
+      this.frameKey();
+      this.paintedKey.set(null);
+    });
     effect(onCleanup => {
       const src = this.requestedPreview();
       // Read for its dependency only: re-run the preload on a frame change even when src is unchanged.

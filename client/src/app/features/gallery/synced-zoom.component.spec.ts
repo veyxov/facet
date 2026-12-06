@@ -725,6 +725,18 @@ describe('SyncedZoomComponent', () => {
       expect(imgEl(f).classList.contains('opacity-0')).toBe(true);
     });
 
+    it('hides a revisited frame until its own image is painted again', () => {
+      const f = makeProgressive();
+      browserLoaded(f, '/thumb-a.jpg');
+      setInputs(f, { src: '/render-b.jpg', placeholderSrc: '/thumb-b.jpg', frameKey: 'b' });
+      stubImage(f, { complete: false, naturalWidth: 640, currentSrc: '/thumb-b.jpg' });
+      setInputs(f, { src: '/render-a.jpg', placeholderSrc: '/thumb-a.jpg', frameKey: 'a' });
+      TestBed.tick();
+      expect(imgEl(f).classList.contains('opacity-0')).toBe(true);
+      browserLoaded(f, '/thumb-a.jpg');
+      expect(imgEl(f).classList.contains('opacity-0')).toBe(false);
+    });
+
     it('does not hide the pane again for a source change inside one frame', () => {
       const f = makeProgressive();
       browserLoaded(f, '/thumb-a.jpg');
