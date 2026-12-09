@@ -202,7 +202,7 @@ skipped: point Facet at ordinary photo folders.
 
 **Updating.** Once a day the app asks GitHub for the latest release, and the menu offers **Update to Facet …** when there is one; **Check for Updates…** asks right away. The update downloads the release's disk image, checks it against the release's `SHA256SUMS`, its bundle ID, version and signature, swaps the app and opens it again; any failed check keeps the installed app. Turn the daily check off with `defaults write io.github.ncoevoet.facet AutomaticUpdateChecks -bool false`. Dragging the new version over the old one works too. When an update needs a new environment, the
 setup window opens at the download step; your library, config and models stay. The app is signed
-ad hoc, so macOS may ask again for access to protected folders such as Documents after an update.
+ad hoc, so macOS may ask again for access to protected folders such as Documents after an update. Facet checks again for a running scan just before installing. If the menu cannot check scan status (for example, because you set a viewer password), wait for scans to finish, quit Facet, then install the update manually.
 
 **Uninstalling.** Quit Facet from its menu, delete the app, then delete
 `~/Library/Application Support/Facet`, `~/Library/Caches/Facet` and `~/Library/Logs/Facet`.
@@ -558,6 +558,8 @@ Updating the code and rerunning `install.sh` rebuilds the gallery even when `cli
 | `--skip-client` | Skip Node/npm checks and the Angular frontend build; keep the current frontend |
 | `--no-uv` | Use pip instead of uv |
 | `--commercial` | Commercial-safe install: skips insightface, pyiqa and ONNX Runtime, installs mediapipe with `--no-deps`; set `licensing.mode` to `commercial` yourself |
+
+The installer uses the active virtual environment for package installation and checks. It records an explicit `--cpu` choice for `--doctor`. The default installation keeps headless OpenCV as the sole `cv2` provider, so `pip check` may report that InsightFace or facexlib requires `opencv-python` even when `import cv2` succeeds.
 
 | Make target | Runs |
 |-------------|------|

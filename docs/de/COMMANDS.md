@@ -31,6 +31,8 @@
 | `python facet.py /path --watch` | Erneut scannen, sobald neue Fotos auftauchen (erfordert `pip install watchdog`; `--watch-debounce N`, Standard 30 s) |
 | `python facet.py /path --force-low-space` | Die Speicherplatzprüfung vor dem Scan überspringen |
 
+Bei fortlaufenden Importen kann ein Pfad, der ein volles Intervall unverändert blieb, nach vier Intervallen (standardmäßig 120 Sekunden) einen Scan auslösen. Ein fehlgeschlagener Änderungsscan wird ohne neue Ereignisse nach einem und dann zwei Intervallen bis zur bestehenden Grenze von drei Fehlern erneut versucht. Dateien, die beim Start eines solchen Scans noch Ereignisse erhalten, werden ausgelassen und gescannt, sobald sie unverändert bleiben. Ein fehlgeschlagener Anfangsscan wird ebenso erneut versucht und behält seine Anfangsoptionen, einschließlich `--force`.
+
 **`--resume`** setzt auch einen Scan fort, der durch Absturz, Speichermangel oder Stromausfall beendet wurde: einen Lauf, der noch als `running` markiert ist und dessen Heartbeat älter als `processing.scan_stale_seconds` ist (Standard 120). Es verwendet die Verzeichnisse dieses Laufs erneut. Mit `--force` überspringt es Dateien, die seit dem Start des Laufs bereits neu bewertet wurden. Es verweigert den Start, wenn ein anderer Scan noch aktiv zu sein scheint.
 
 Ohne ausdrücklich angegebene Pfade überspringt `--resume` Läufe ohne wiederverwendbare Scan-Verzeichnisse, darunter Wiederholungen aus Arbeitslisten. Ist kein fortsetzbarer Verzeichnisscan übrig, geben Sie die Verzeichnisse ausdrücklich an oder verwenden Sie `--retry-failed`, um einzelne Dateien erneut zu verarbeiten.
@@ -525,8 +527,9 @@ Sowohl interaktive Reparaturen als auch `--auto-fix` nehmen die Bibliothekssperr
 | `python database.py --export-viewer-db` | Leichtgewichtige Viewer-Datenbank exportieren (keine BLOBs, kleinere Thumbnails; inkrementell) |
 | `python database.py --export-viewer-db --force-export` | Vollständigen Re-Export erzwingen |
 | `python database.py --cleanup-orphaned-persons` | Personen ohne Gesichter entfernen |
-| `python database.py --cleanup-missing-photos` | Fotos entfernen, die nicht mehr auf der Festplatte sind, samt Tags, Gesichtern und Albumeinträgen |
-| `python database.py --cleanup-missing-photos --dry-run` | Fehlende Dateien auflisten, ohne zu löschen |
+| `python database.py --cleanup-missing-photos` | Fotos, die nicht mehr auf der Festplatte sind, als verschwunden markieren: Sie verlassen Galerie und Zähler, ihre Zeilen und Entscheidungen bleiben aber für My Taste erhalten |
+| `python database.py --cleanup-missing-photos --purge` | Diese Fotos stattdessen löschen, samt Tags, Gesichtern, Entscheidungen und Albumeinträgen |
+| `python database.py --cleanup-missing-photos --dry-run` | Fehlende Dateien auflisten, ohne etwas zu ändern |
 | `python database.py --cleanup-missing-photos --force` | Auch fortfahren, wenn jedes Foto fehlend erscheint (siehe Warnung) |
 | `python database.py --relink-photos` | Pfade selbst verschobener Fotos aktualisieren (standardmäßig Vorschau). Siehe [Verschobene Fotos neu verknüpfen](#verschobene-fotos-neu-verknüpfen) |
 | `python database.py --migrate-storage-fs` | Thumbnails und Embeddings aus der Datenbank in das Dateisystem verschieben |
@@ -539,11 +542,11 @@ Sowohl interaktive Reparaturen als auch `--auto-fix` nehmen die Bibliothekssperr
 
 **`--backup`** veröffentlicht einen fertigen Snapshot unter einem eindeutigen Zeitstempelnamen, bevor alte Snapshots rotiert werden. Läufe in derselben Sekunde behalten getrennte Snapshots; eine fehlgeschlagene Kopie lässt frühere Backups unberührt. Das Zieldateisystem muss Hardlinks unterstützen. Der neue Snapshot belegt immer einen der Aufbewahrungsplätze. Überlappende Schreibvorgänge können bis zum nächsten Backup vorübergehend zusätzliche Kopien hinterlassen.
 
-**`--export-viewer-db`** behält Änderungen und private Orte im Ziel bei der inkrementellen Synchronisierung. Vollständige Exporte lassen die gespeicherten/zuletzt verwendeten Orte der Quelle weg. Siehe [Exportabschluss und Wiederholung](DEPLOYMENT.md#leichtgewichtige-datenbank-exportieren) für Veröffentlichung, Schema-Upgrades und Wiederherstellung nach einem Fehler.
+**`--export-viewer-db`** behält Änderungen und private Orte im Ziel bei der inkrementellen Synchronisierung. Ein auf einer der beiden Seiten als gelöscht, verschoben oder verschwunden markiertes Foto bleibt im Viewer ausgeblendet. Vollständige Exporte lassen die gespeicherten/zuletzt verwendeten Orte der Quelle weg. Siehe [Exportabschluss und Wiederholung](DEPLOYMENT.md#leichtgewichtige-datenbank-exportieren) für Veröffentlichung, Schema-Upgrades und Wiederherstellung nach einem Fehler. Der Export übernimmt den Dateistatus und seinen Zeitstempel. Verschiebeziel und Bearbeiter der Quelle bleiben auf dem Quellsystem. Inkrementelle Exporte bewahren die Markierungen des Viewers. Eine Markierung der Quelle folgt der Scan-Datenbank. Findet ein Scan oder eine Neuverknüpfung die Datei dort wieder, entfernt der nächste inkrementelle Export ihre Markierung im Viewer. Im Viewer gesetzte Markierungen bleiben erhalten.
 
 **`--migrate-tags`** ist nur einmal nötig. Danach halten Scans, `--recompute-tags`, `--recompute-tags-vlm` und `tag_existing.py` die Tabelle aktuell. Solange sie nicht gefüllt ist, nutzen Tag-Filter eine langsamere `LIKE`-Suche.
 
-**`--cleanup-missing-photos`** leert außerdem den Vektorindex und setzt die Vergleichszähler des automatischen Neutrainings zurück. Bibliothekszustand wie trainierte Modelle, Immich-Synchronisationsstand und der Perzentil-Snapshot bleibt erhalten.
+**`--cleanup-missing-photos`** überspringt Fotos, die bereits als gelöscht, verschoben oder verschwunden erfasst sind; ein Scan oder Relink, der die Datei wiederfindet, hebt die Markierung auf. Mit `--purge` leert es außerdem den Vektorindex und setzt die Vergleichszähler des automatischen Neutrainings zurück. Bibliothekszustand wie trainierte Modelle, Immich-Synchronisationsstand und der Perzentil-Snapshot bleibt erhalten.
 
 > **Warnung:** Ohne `--force` bricht `--cleanup-missing-photos` ab, wenn jedes Foto fehlend erscheint, was meist bedeutet, dass ein Volume nicht eingehängt ist. Prüfen Sie den Mount, bevor Sie `--force` hinzufügen.
 

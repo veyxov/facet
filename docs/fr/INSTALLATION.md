@@ -204,7 +204,7 @@ indiquez à Facet des dossiers de photos ordinaires.
 **Mise à jour.** Une fois par jour, l'application demande à GitHub la dernière version, et le menu propose **Mettre à jour vers Facet …** quand il y en a une ; **Rechercher des mises à jour…** demande tout de suite. La mise à jour télécharge l'image disque de la version, la vérifie avec le `SHA256SUMS` de la version, son identifiant de bundle, sa version et sa signature, remplace l'application et la rouvre ; si une vérification échoue, l'application installée reste. Désactivez la vérification quotidienne avec `defaults write io.github.ncoevoet.facet AutomaticUpdateChecks -bool false`. Glisser la nouvelle version par-dessus l'ancienne fonctionne toujours. Quand une mise à jour exige un nouvel
 environnement, la fenêtre d'installation s'ouvre à l'étape de téléchargement ; votre bibliothèque, votre
 configuration et vos modèles sont conservés. L'application est signée ad hoc, donc macOS peut redemander
-l'accès aux dossiers protégés comme Documents après une mise à jour.
+l'accès aux dossiers protégés comme Documents après une mise à jour. Juste avant l’installation, Facet vérifie de nouveau si un scan est en cours. Si le menu ne peut pas consulter l’état du scan (par exemple, si vous avez défini un mot de passe pour la visionneuse), attendez la fin des scans, quittez Facet et installez la mise à jour manuellement.
 
 **Désinstallation.** Quittez Facet depuis son menu, supprimez l'application, puis supprimez
 `~/Library/Application Support/Facet`, `~/Library/Caches/Facet` et `~/Library/Logs/Facet`.
@@ -564,6 +564,8 @@ Mettre à jour le code et relancer `install.sh` recompile la galerie même si `c
 | `--skip-client` | Ignore les vérifications Node/npm et la compilation du frontend Angular ; conserve le frontend actuel |
 | `--no-uv` | Utilise pip au lieu de uv |
 | `--commercial` | Installation compatible usage commercial : sans insightface, pyiqa ni ONNX Runtime, mediapipe installé avec `--no-deps` ; vous réglez vous-même `licensing.mode` sur `commercial` |
+
+Le programme d’installation utilise l’environnement virtuel actif pour les paquets et les vérifications, et mémorise le choix explicite `--cpu` pour `--doctor`. L’installation par défaut conserve uniquement OpenCV sans interface graphique pour `cv2`. Ainsi, `pip check` peut signaler que `opencv-python` manque à InsightFace ou facexlib alors que `import cv2` fonctionne.
 
 | Cible Make | Exécute |
 |-------------|------|

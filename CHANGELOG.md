@@ -4,6 +4,30 @@ All notable changes to Facet are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- **Take a photo back out of a trash or move preview.** Each photo in the Cull to folder and Trash all rejects previews now has **Undo reject**, which moves it back to Undecided and refreshes the preview without it. The previews show one tile per photo with its capture date, AI score, category, size and companion files, a count of photos, files and total size, and Trash all rejects links to the gallery showing every rejected photo.
+- **Photos Facet trashed or moved are tracked instead of lingering.** Their rows and decisions stay for My Taste, but they leave the gallery, smart albums and the culling darkroom, and carry an **In Trash**, **Moved** or **Gone** badge when shown. The Review tab's new **Files** row (On disk, Gone from disk, All) and the gallery's `file_state` parameter bring them back. Sidebar counts, folders, the timeline, the map, memories, search and statistics leave them out too, so their numbers match the gallery. **Mark as gone** in a preview, or `POST /api/photos/mark_missing`, does the same for any photo whose file is already missing, such as the rejects that used to come back in every preview as "skipped (not on disk)". A rescan that finds the file, or a relink, clears the mark. When the frame that stands for a burst, duplicate set, panorama or bracket is the one that is gone, a surviving frame takes its place, also after a later scan, so the rest of the set stays in the gallery. Similar, look-alike and scene groups leave gone photos out.
+
+### Changed
+
+- **`database.py --cleanup-missing-photos` marks missing photos as gone instead of deleting them**, so their decisions and comparisons keep training My Taste. Add `--purge` to delete the rows as before.
+- **An incremental `--export-viewer-db` carries trashed, moved and gone marks** to the viewer database, keeping the viewer's own.
+- **`POST /api/cull/apply` dry runs return `items` in place of `thumbnail_paths`**: one entry per photo with its path, files, size in bytes, capture date, aggregate score and category.
+
+### Fixed
+
+- **The macOS updater checks for scans again before replacing the app.** A scan started in the browser during the download blocks installation when the viewer reports it. If scan status is unavailable, Facet leaves the installed app running. Download errors report the HTTP status, and the updater retries a busy disk-image detach.
+- **Local installs and readiness checks report actionable status.** The installer verifies the same virtual environment it used for dependencies and explains the headless OpenCV package check. CPU installs get CPU diagnostics, and `/ready` reports an unpopulated vector index separately from a failure.
+- **Watch mode catches up during continuous imports and after failures.** Settled paths can trigger a scan after four quiet-period intervals, and failed change-triggered scans retry even when no new file events arrive.
+- **The gallery opens when the browser blocks local storage.** Display settings can still be changed for the current tab.
+- **A burst's last unrejected frame is no longer lost to culling.** Rejecting the other frames outside a burst confirm (gallery, Similar, auto-cull) left it in no feed; it is now offered in **Similar**, as is the one frame of a burst inside the album you are culling. The **Bursts** feed also counts its groups from a new index, about 5x faster warm and 60x cold on a 126k-photo library; the first start after upgrading builds it in about a minute.
+- **Culling no longer splits exposure brackets and panoramas** ([#584](https://github.com/ncoevoet/facet/issues/584)). A set's frames are left out of burst, similar and scene groups, and so out of **All**; confirming one of those groups never keeps or rejects a set frame. A bracket you kept in its own feed is no longer offered for rejection rung by rung. A photo left alone in such a burst is offered in **Similar** instead, and a scene left with a single photo is no longer listed as a group. A photo you already kept now starts kept in every group.
+
+### Security
+
+- **Dependency bumps closing the open Dependabot alerts.** `filelock` 4.3.0 in both Docker images and the macOS app, for the 30 low and medium advisories published on 2026-12-07 (among them a `ReadWriteLock` that a directory swap can turn into overwriting another user's files). `minimatch` 11.0.11 under `typescript-eslint`'s parser (GHSA-cf2h-pxjq-68xw, quadratic compile time for long wildcard patterns, and GHSA-c859-jr93-m5j4), now resolved normally: the parser asks for `^11.0.1` itself, so the `overrides` entry that forced 11.0.5 is gone and later fixes reach it through Dependabot. It is lint tooling only and ships in no install or image.
+
 ## [1.32.1] "Surimpression" — 2026-12-01
 
 ### Fixed

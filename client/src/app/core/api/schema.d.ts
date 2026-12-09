@@ -458,13 +458,12 @@ export interface paths {
          *     Sets is_burst_lead=1 for kept photos, is_rejected=1 for non-kept,
          *     and burst_reviewed=1 for all photos in the group.
          *
-         *     A burst group that merely contains a sequence-kind frame (a bracket rung
-         *     or a panorama tile riding alongside unrelated shots -- see
-         *     ``_keep_whole_kind_for``) still resolves keep/reject for every member the
-         *     same way, but a sequence-kind member is never entered into
-         *     ``record_culling_pairs``: it can win or lose the group like any photo,
-         *     just without teaching the ranker that it beat (or lost to) another frame,
-         *     which would encode how the set was shot rather than a quality judgement.
+         *     A bracket or panorama frame named here is left untouched -- neither kept,
+         *     rejected nor marked reviewed. The feeds no longer put one in a burst (a set
+         *     is culled whole in its own feed), but a stale client or an assistant can
+         *     still send one, and rejecting it would split the set and overwrite the Keep
+         *     the user gave it there (issue #584). A wholly-set body never gets here:
+         *     ``confirm_culling_group`` routes it to ``_confirm_sequence_group``.
          */
         post: operations["select_burst_photos_api_burst_groups_select_post"];
         delete?: never;
@@ -2194,8 +2193,8 @@ export interface paths {
          *
          *     Owns a private cache branch instead of ``_cached_filter_query`` because the
          *     payload is trimmed to ``max_tags`` on the way out, but it is gated on the
-         *     same rule: the cached list is whole-library, so a caller with a non-empty
-         *     ``vis`` fragment must miss it and run the clause. A `query`-filtered read
+         *     same rule: the cached list is whole-library, so a caller with any ``vis``
+         *     fragment but ``on_disk_where()`` must miss it and run the clause. A `query`-filtered read
          *     misses it too: the cached rows are already LIMIT-cut, so they cannot narrow
          *     past the cut.
          */
@@ -4330,6 +4329,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/photos/mark_missing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Api Mark Missing
+         * @description Record photos whose file is gone from disk so the default views stop showing them.
+         *
+         *     The rows are kept, unlike ``POST /api/photo/delete``'s ``remove_missing``,
+         *     so their decisions keep training the taste model. A path qualifies only
+         *     when it is visible to the caller, has no recorded state yet, and its file is
+         *     confirmed gone by ``_confirmed_gone`` -- a disconnected library volume
+         *     reads as every file missing, and those rows are left alone. The filesystem
+         *     checks run outside the write transaction. A later scan that finds the file
+         *     again clears the mark.
+         */
+        post: operations["api_mark_missing_api_photos_mark_missing_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/photos/paths": {
         parameters: {
             query?: never;
@@ -5279,7 +5306,8 @@ export interface paths {
          *
          *     Accepts the full list of group photo paths and keep paths directly from the
          *     client, avoiding an expensive recomputation of all similarity groups.
-         *     Non-kept photos are marked as is_rejected=1.
+         *     Non-kept photos are marked as is_rejected=1. A bracket or panorama frame in
+         *     ``paths`` is left untouched, as in ``select_burst_photos`` (issue #584).
          */
         post: operations["select_similar_photos_api_similar_groups_select_post"];
         delete?: never;
@@ -6022,7 +6050,7 @@ export interface paths {
          *     fast paths are unavailable — load balancers should keep routing traffic.
          *     The ``degraded`` array lists subsystems running in fallback mode so
          *     operators can see "did the production deploy actually wire up
-         *     sqlite-vec?" with one curl.
+         *     sqlite-vec?" with one curl. An unpopulated vector index is normal on a fresh library.
          *
          *     Reference implementation of the get_async_db() migration pattern: the
          *     endpoint is fully async, opens an aiosqlite connection, runs a trivial
@@ -7179,6 +7207,11 @@ export interface components {
             errors: number | string[];
             /** Excluded By State */
             excluded_by_state: number;
+            /**
+             * Items
+             * @description Dry run only: one entry per photo the action would touch, newest capture first and undated photos last; `files` lists the photo's own file, then its companions.
+             */
+            items?: components["schemas"]["CullItem"][] | null;
             /** Matched */
             matched: number;
             /** Moved */
@@ -7191,13 +7224,6 @@ export interface components {
             sequence_siblings: number;
             /** Skipped */
             skipped: string[];
-            /**
-             * Thumbnail Paths
-             * @description Dry-run disk file paths mapped to authorized library identities for thumbnail requests. Companions without their own entry may have no thumbnail.
-             */
-            thumbnail_paths?: {
-                [key: string]: string;
-            } | null;
             /** Trashed */
             trashed?: number | null;
             /** Would Copy */
@@ -7225,6 +7251,26 @@ export interface components {
             allow_trash: boolean;
             /** Trash Available */
             trash_available: boolean;
+        };
+        /**
+         * CullItem
+         * @description One photo in a cull preview: its library path, the files on disk the
+         *     action would touch (the photo first, then any companions) and what the user
+         *     needs to recognise it.
+         */
+        CullItem: {
+            /** Aggregate */
+            aggregate?: number | null;
+            /** Category */
+            category?: string | null;
+            /** Date Taken */
+            date_taken?: string | null;
+            /** Files */
+            files: string[];
+            /** Path */
+            path: string;
+            /** Size Bytes */
+            size_bytes: number;
         };
         /** CullProfile */
         CullProfile: {
@@ -8648,6 +8694,25 @@ export interface components {
             /** Longitude */
             longitude: number;
         };
+        /** MarkMissingRequest */
+        MarkMissingRequest: {
+            /** Paths */
+            paths: string[];
+        };
+        /**
+         * MarkMissingResponse
+         * @description ``POST /api/photos/mark_missing``: the paths now marked gone; how many already
+         *     carried a state; and how many could not be confirmed missing (their file is on
+         *     disk, their folder is missing or offline, or the caller cannot see them).
+         */
+        MarkMissingResponse: {
+            /** Already Marked */
+            already_marked: number;
+            /** Marked */
+            marked: string[];
+            /** Unconfirmed */
+            unconfirmed: number;
+        };
         /** McpCallRequest */
         McpCallRequest: {
             /** Arguments */
@@ -9471,6 +9536,8 @@ export interface components {
             face_sharpness?: number | null;
             /** File Size */
             file_size?: number | null;
+            /** File State */
+            file_state?: ("trashed" | "moved" | "missing") | null;
             /** Filename */
             filename?: string | null;
             /** Flash */
@@ -10971,6 +11038,8 @@ export interface components {
             face_sharpness?: number | null;
             /** File Size */
             file_size?: number | null;
+            /** File State */
+            file_state?: ("trashed" | "moved" | "missing") | null;
             /** Filename */
             filename?: string | null;
             /** Flash */
@@ -18665,6 +18734,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhotoMapCountResponse"];
+                };
+            };
+        };
+    };
+    api_mark_missing_api_photos_mark_missing_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkMissingRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarkMissingResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

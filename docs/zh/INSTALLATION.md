@@ -196,7 +196,7 @@ Apple“照片”App 的图库会被跳过：请让 Facet 指向普通的照片�
 
 **更新。** 应用每天向 GitHub 查询一次最新发布，有新版本时菜单会显示 **更新到 Facet …**；**检查更新…** 会立即查询。更新会下载该发布的磁盘映像，用发布中的 `SHA256SUMS`、bundle ID、版本和签名逐一校验，然后替换应用并重新打开；任何一项校验失败都会保留已安装的应用。用 `defaults write io.github.ncoevoet.facet AutomaticUpdateChecks -bool false` 关闭每日检查。把新版本拖到旧版本上覆盖依然可行。当某次更新需要新的环境时，设置窗口会从下载步骤开始打开；
 你的照片数据库、配置和模型都会保留。该应用使用 ad hoc 签名，因此更新后 macOS 可能会再次请求访问
-“文稿”等受保护的文件夹。
+“文稿”等受保护的文件夹。 安装前，Facet 会再次检查是否正在扫描。如果菜单无法读取扫描状态（例如设置了查看器密码），请等待扫描结束，退出 Facet 后手动安装更新。
 
 **卸载。** 从菜单退出 Facet，删除应用，然后删除
 `~/Library/Application Support/Facet`、`~/Library/Caches/Facet` 和 `~/Library/Logs/Facet`。
@@ -539,6 +539,8 @@ python -c "import torch, cv2, fastapi, insightface, open_clip, pyiqa, numpy, sci
 | `--skip-client` | 跳过 Node/npm 检查和 Angular 前端构建；保留当前前端 |
 | `--no-uv` | 使用 pip 而不是 uv |
 | `--commercial` | 可用于商业用途的安装：跳过 insightface、pyiqa 和 ONNX Runtime，以 `--no-deps` 安装 mediapipe；需自行将 `licensing.mode` 设为 `commercial` |
+
+安装脚本在当前激活的虚拟环境中安装依赖并执行检查，并记录显式选择的 `--cpu`，供 `--doctor` 读取。默认安装只保留无界面版 OpenCV 来提供 `cv2`，因此即使 `import cv2` 成功，`pip check` 仍可能提示 InsightFace 或 facexlib 缺少 `opencv-python`。
 
 | Make 目标 | 执行内容 |
 |-------------|------|

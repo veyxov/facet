@@ -1,4 +1,5 @@
 import type { MockInstance } from 'vitest';
+import { localSettings } from '../../shared/utils/local-settings';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withInterceptors, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -92,6 +93,52 @@ describe('AuthService', () => {
       expect(open.mock.calls).toEqual(open.mock.calls.map(() => ['ngsw:thumbnails:cache']));
       expect(deleteNamespace).not.toHaveBeenCalled();
     } finally { vi.unstubAllGlobals(); }
+  });
+
+  it('clears a cookie-only session even when the browser denies storage', async () => {
+    const deny = () => { throw new DOMException('Storage is blocked', 'SecurityError'); };
+    getItemSpy.mockImplementation(deny);
+    setItemSpy.mockImplementation(deny);
+    removeItemSpy.mockImplementation(deny);
+    try {
+      service.status.set(mockStatus);
+      const done = service.logout();
+      expect(service.status()).toBeNull();
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/login']);
+      httpTesting.expectOne('/api/auth/logout').flush({ ok: true });
+      await done;
+      expect(service.token).toBeNull();
+    } finally {
+      // Let the same module's tab-local fallback release the test's keys.
+      removeItemSpy.mockImplementation(() => {});
+      for (const key of ['facet_token', 'facet_auth_cookie_uncertain', 'facet_multi_user_mode']) {
+        localSettings.removeItem(key);
+      }
+    }
+  });
+
+  it('keeps the existing session when storage refuses a new login before the request', async () => {
+    service.status.set(mockStatus);
+    setItemSpy.mockImplementation((key) => {
+      if (key === 'facet_auth_cookie_uncertain') throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+
+    expect(await service.login('password', 'other')).toBe('storage');
+    httpTesting.expectNone('/api/auth/login');
+    expect(service.status()).toBe(mockStatus);
+  });
+
+  it('reports storage and clears the new cookie when the token write is refused after the login', async () => {
+    setItemSpy.mockImplementation((key) => {
+      if (key === 'facet_token') throw new DOMException('Storage is full', 'QuotaExceededError');
+    });
+
+    const login = service.login('password', 'alice');
+    httpTesting.expectOne('/api/auth/login').flush({ access_token: makeJwt(3600, { sub: 'alice' }) });
+    await nextTurn();
+    httpTesting.expectOne('/api/auth/logout').flush({});
+    expect(await login).toBe('storage');
+    expect(service.status()).toBeNull();
   });
 
   describe('initial state', () => {
@@ -1227,6 +1274,25 @@ describe('AuthService', () => {
       oldRequest.flush(editionStatus);
       await stale;
       expect(service.isEdition()).toBe(false);
+    });
+
+    it('reports failure and keeps the edition session when the browser refuses the new token', async () => {
+      const token = makeJwt(3600, { edition: true });
+      trackTokenStorage(token);
+      const write = setItemSpy.getMockImplementation()!;
+      setItemSpy.mockImplementation((key: string, value: string) => {
+        if (key === 'facet_token') throw new DOMException('Storage is full', 'QuotaExceededError');
+        write(key, value);
+      });
+      service.status.set(editionStatus);
+      const dropping = service.dropEdition();
+      httpTesting.expectOne('/api/auth/edition/logout').flush({ access_token: makeJwt(3600, { edition: false }) });
+      await nextTurn();
+      const reconcile = httpTesting.expectOne('/api/auth/cookie');
+      expect(reconcile.request.headers.get('Authorization')).toBe(`Bearer ${token}`);
+      reconcile.flush(null, { status: 204, statusText: 'No Content' });
+      expect(await dropping).toBe(false);
+      expect(service.token).toBe(token);
     });
 
     it.each([0, 401, 403, 500])('keeps the actual edition state and reports failure for HTTP %s', async status => {
